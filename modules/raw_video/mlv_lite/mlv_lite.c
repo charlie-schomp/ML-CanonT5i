@@ -267,6 +267,12 @@ static int board_too_hot(void)
 #define OUTPUT_AUTO_BIT_LOSSLESS 5
 #define OUTPUT_COMPRESSION (output_format>2)
 
+/* for crop_rec (see mlv_lite.h): its lower bit-depth presets only apply with lossless output */
+int which_output_format()
+{
+    return output_format;
+}
+
 /* 6D2 1.1.1: Canon's encoder (silent/lossless.c) takes the LiveView raw at 12
  * or 14-bit as it is, so "12-bit lossless" is the native 12-bit stream - not
  * 14-bit divided by 4 - and there is no digital gain or auto depth */
