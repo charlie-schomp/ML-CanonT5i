@@ -13,8 +13,22 @@
 #include <shoot.h>
 #include <lens.h>
 #include <focus.h>
-#include "../mlv_lite/mlv_lite.h"
+#include "../raw_video/mlv_lite/mlv_lite.h"
 #include "../dual_iso/dual_iso.h"
+
+/* This tree replaced patch_memory() with apply_patches(); same effect for one data word. */
+static int patch_memory(uintptr_t addr, uint32_t old_value, uint32_t new_value, const char *description)
+{
+    struct patch p = {
+        .addr = (uint8_t *)addr,
+        .old_value = old_value,
+        .new_value = new_value,
+        .size = 4,
+        .description = description,
+        .is_instruction = 0,
+    };
+    return apply_patches(&p, 1);
+}
 
 #undef CROP_DEBUG
 
@@ -5589,7 +5603,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
             {
                 /* while we are using manual focus and 3x3 presets change AF method to FlexiZone - Multi 
                  * this way preview will always work in 3x3 presets, also 738p HFR preset will have working preview while idle */
-                if (lv_af_mode == 1 && CROP_PRESET_MENU == CROP_PRESET_3X3) 
+                if (lv_af_system == 1 && CROP_PRESET_MENU == CROP_PRESET_3X3) 
                 {
                     gui_uilock(UILOCK_EVERYTHING);
                     set_lv_af_mode(3); // Set it to FlexiZone - Multi
@@ -5602,13 +5616,13 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
                 }
             }
 
-            // our presets works only in x5 mode (when lv_af_mode set to "Tracking", we can't enter x5 mode anymore)
+            // our presets works only in x5 mode (when lv_af_system set to "Tracking", we can't enter x5 mode anymore)
             // "Multi" uses x1 mode while focusing and it does work, but won't work with 100D due to crash mentioned in 
             // is_supported_mode(), "Single" appears to be the best in our case beside we can use it in x10 for focusing.
             // well, "Single" can also do focusing in x5 mode, but since we are modifying preview, autofocus in x5 mode
             // won't give accurate results, it seems modifying preiew break AF data
             // FlexiZone - Single = 1, Tracking = 2, FlexiZone - Multi = 3
-            if (!is_manual_focus() && lv_af_mode != 1) // AF mode not set to FlexiZone - Single
+            if (!is_manual_focus() && lv_af_system != 1) // AF mode not set to FlexiZone - Single
             {
                 gui_uilock(UILOCK_EVERYTHING);
                 set_lv_af_mode(1); // Set it to FlexiZone - Single
@@ -5616,7 +5630,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
                 NotifyBox(2500,"AF mode was set to FlexiZone Single");
             }
 
-            if (!is_manual_focus() && lv_af_mode == 1)
+            if (!is_manual_focus() && lv_af_system == 1)
             {
                 if (lv_dispsize == 1) set_zoom(5);
             }
