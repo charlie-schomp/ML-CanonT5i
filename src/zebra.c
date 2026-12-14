@@ -370,8 +370,8 @@ static CONFIG_INT( "waveform.draw", waveform_draw,
 #endif
  );
 static CONFIG_INT( "waveform.size", waveform_size,  0 );
-#ifdef CONFIG_6D2
-/* 6D2 default: the port's shooting setup (settings files store only values
+#if defined(CONFIG_6D2) || defined(CONFIG_700D)
+/* 6D2 and 700D default: the ports' shooting setup (settings files store only values
  * that differ from the default, so a user's own choice still wins) */
 static CONFIG_INT( "waveform.raw",  waveform_raw,   1 );
 #else

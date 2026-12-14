@@ -56,8 +56,8 @@ extern uint8_t* get_bvram_mirror();
  * co-exists with the other overlays, and the same 2px step for speed.
  */
 
-#ifdef CONFIG_6D2
-/* 6D2 default: the port's shooting setup (settings files store only values
+#if defined(CONFIG_6D2) || defined(CONFIG_700D)
+/* 6D2 and 700D default: the ports' shooting setup (settings files store only values
  * that differ from the default, so a user's own choice still wins) */
 CONFIG_INT("falsecolor.raw", falsecolor_raw, 1);
 #else

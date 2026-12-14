@@ -23,3 +23,10 @@
 #define FEATURE_FOCUS_PEAK_DISP_FILTER
 #define FEATURE_CROP_MODE_HACK
 #define FEATURE_EYEFI_TRICKS
+
+// Exposure overlays from the raw sensor data (from the 6D2 port): false colour
+// and waveform in stops below raw clipping, on the RAW histogram's 12-stop
+// scale. They follow crop_rec's analog-gain bit depths through raw_info's white
+// level, and keep working in crop presets where Canon's preview is not usable.
+#define FEATURE_RAW_WAVEFORM
+#define FEATURE_RAW_FALSE_COLOR
