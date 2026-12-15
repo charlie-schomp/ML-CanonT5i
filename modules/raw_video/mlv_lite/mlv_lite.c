@@ -250,7 +250,10 @@ static CONFIG_INT("raw.temp.warn", temp_warn_index, 3);
 static const int temp_warn_c[] = { 0, 45, 50, 55, 60 };
 
 /* 6D2 1.1.1: log the body's gyro beside each clip, for stabilising in post */
-static CONFIG_INT("raw.gyro.log", gyro_log_on, 0);        /* 0 off, 1 on, 2 sample but write nothing (a test) */
+static CONFIG_INT("raw.gyro.log", gyro_log_on, 0);
+/* Recording trace (ML/LOGS/RECDBG.LOG) from the menu, for bodies without the
+ * 6D2 developer module that normally switches it on */
+static CONFIG_INT("raw.rec.trace", rec_trace_menu, 0);        /* 0 off, 1 on, 2 sample but write nothing (a test) */
 static int gyro_6d2 = 0;
 extern int efic_temp;                                       /* 6D2: board temperature, raw - 128 = deg C */
 static int temp_6d2 = 0;
@@ -3697,8 +3700,15 @@ static void compress_task()
                     buffer_full_reason = 4;
                     buffer_full = 1;
                 }
+                else if (RAW_IS_FINISHING)
+                {
+                    /* the take is already ending - a frame caught by the
+                     * mode switch at the end is dropped by the flush */
+                    rec_log("lossless encoder error %d at frame %d, while finishing", compressed_size, frame_count-1);
+                }
                 else
                 {
+                    rec_log("lossless encoder error %d at frame %d", compressed_size, frame_count-1);
                     ASSERT(0);
                 }
             }
@@ -4346,7 +4356,7 @@ void raw_video_rec_task(uint32_t card_index)
         buffer_full_reason = 0;
 
         clip_info_raw_take_start();
-        rec_trace = get_config_var("d7probe.rectrace");   /* 0 unless the dev module is loaded */
+        rec_trace = get_config_var("d7probe.rectrace") || rec_trace_menu;   /* dev module, or the menu */
         peak_compression_ratio = 0;
         rec_log("========== TAKE START, card=%d, srm_enabled=%d",
                 card_index, (int)use_srm_memory);
@@ -4930,7 +4940,9 @@ abort_and_check_early_stop:
     
     /* done, this will stop the vsync CBR and the copying task */
     raw_recording_state = RAW_FINISHING;
+    rec_log("teardown: finishing, %d frames, buffer_full_reason %d", frame_count, buffer_full_reason);
     mlv_rec_call_cbr(MLV_REC_EVENT_STOPPING, NULL);
+    rec_log("teardown: STOPPING callbacks done");
 
     /* wait until the other tasks calm down */
     wait_lv_frames(2);
@@ -4943,7 +4955,9 @@ abort_and_check_early_stop:
     if (!RECORDING_H264 && card_index == 0)
     {
         /* faster writing speed that way */
+        rec_log("teardown: pausing LiveView (zoom %d)", lv_dispsize);
         PauseLiveView();
+        rec_log("teardown: LiveView paused");
 
         /* PauseLiveView breaks UI locks - why? */
         gui_uilock(UILOCK_EVERYTHING);
@@ -5182,8 +5196,11 @@ cleanup:
             printf("H.264 stopped.\n");
         }
 
+        rec_log("teardown: resuming LiveView");
         ResumeLiveView();
+        rec_log("teardown: LiveView resumed (zoom %d)", lv_dispsize);
         redraw();
+        rec_log("teardown: redraw done");
 
         /* The WAV is filed after the state goes back to IDLE (below), and
          * that can wait up to 10 s for Canon to close the file.  A take
@@ -5203,7 +5220,6 @@ cleanup:
             rec_log("take end: largest frame %d%% of uncompressed, room for %d%%", peak_compression_ratio,
                     (max_frame_size - 4096) / (frame_size_uncompressed / 100));
         rec_log("========== TAKE END (state back to IDLE)");
-        rec_trace = 0;      /* the next take reads the switch again */
 
         if (file_wav)
         {
@@ -5222,6 +5238,8 @@ cleanup:
             wav_filing = 0;
         }
         mlv_rec_call_cbr(MLV_REC_EVENT_STOPPED, NULL);
+        rec_log("teardown: STOPPED callbacks done");
+        rec_trace = 0;      /* the next take reads the switch again */
     }
 }
 
@@ -5428,6 +5446,14 @@ static struct menu_entry raw_video_menu[] =
                 .max    = 1,
                 .help   = "Plots the EDMAC read/write pointers within the source raw buffer.",
                 .help2  = "If green (RD) is always above red (WR), it's safe to use single-buffering.",
+                .advanced = 1,
+            },
+            {
+                .name   = "Recording trace",
+                .priv   = &rec_trace_menu,
+                .max    = 1,
+                .help   = "Logs each step of every take, start to end, to ML/LOGS/RECDBG.LOG.",
+                .help2  = "For diagnosing takes that stop or a camera that hangs. Writes to the card.",
                 .advanced = 1,
             },
             {
@@ -6065,6 +6091,7 @@ MODULE_CBRS_END()
 
 MODULE_CONFIGS_START()
     MODULE_CONFIG(raw_video_enabled)
+    MODULE_CONFIG(rec_trace_menu)
     MODULE_CONFIG(resolution_index_x)
     MODULE_CONFIG(resolution_index_crop)
     MODULE_CONFIG(res_x_fine)
