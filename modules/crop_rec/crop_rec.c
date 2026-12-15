@@ -5505,7 +5505,12 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         lv_dirty = 1;
     }
     
-    if (!lv || menu_shown || RECORDING_RAW)
+    /* mlv_lite clears RECORDING_RAW before its flush, then pauses LiveView
+     * until the take is written. Refreshing LiveView, zooming or touching
+     * Canon's GUI buffers in that window races mlv_lite's own pause and
+     * resume, and left the 700D with a black screen and dead buttons after
+     * a take stopped. Wait until mlv_lite is idle and LiveView is back. */
+    if (!lv || LV_PAUSED || menu_shown || RECORDING_RAW || raw_rec_is_busy())
     {
         /* outside LV: no need to do anything */
         /* don't change while browsing the menu, but shortly after closing it */

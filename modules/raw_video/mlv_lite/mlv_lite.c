@@ -428,6 +428,13 @@ static volatile int raw_recording_state = RAW_IDLE;
                           raw_recording_state == RAW_PRE_RECORDING)
 #define RAW_IS_FINISHING (raw_recording_state == RAW_FINISHING)
 
+/* crop_rec: a take is in progress, including its teardown (flush, LiveView
+ * paused and resumed). RECORDING_RAW clears before the flush starts. */
+int raw_rec_is_busy()
+{
+    return !RAW_IS_IDLE;
+}
+
 #define VIDF_HDR_SIZE 64
 
 /* one video frame */
