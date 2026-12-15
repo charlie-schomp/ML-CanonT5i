@@ -430,6 +430,14 @@ static volatile int raw_recording_state = RAW_IDLE;
 
 /* crop_rec: a take is in progress, including its teardown (flush, LiveView
  * paused and resumed). RECORDING_RAW clears before the flush starts. */
+static void rec_log(const char * fmt, ...);
+
+/* crop_rec: a line in the recording trace (ML/LOGS/RECDBG.LOG), when it is on */
+void raw_rec_trace(const char * msg)
+{
+    rec_log("%s", msg);
+}
+
 int raw_rec_is_busy()
 {
     return !RAW_IS_IDLE;
@@ -2192,6 +2200,7 @@ void realloc_buffers()
     /* note: full memory allocation is very slow (1-2 seconds) */
     rec_log_mem("realloc_buffers: after free, before alloc");
     shoot_mem_suite = shoot_malloc_suite(0);
+    rec_log_mem("realloc_buffers: shoot memory taken");
     srm_mem_suite = use_srm_memory ? srm_malloc_suite(0) : 0;
     info_led_off();
     rec_log_mem("realloc_buffers: after alloc");
@@ -2965,12 +2974,14 @@ unsigned int raw_rec_polling_cbr(unsigned int unused)
                   (use_h264_proxy() ? RECORDING_H264_STARTED : gui_state == GUISTATE_IDLE);
     if (realloc && (prep_ok || (RAW_IS_IDLE && gui_state == GUISTATE_IDLE)))
     {
+        rec_log("realloc: start, state %d, lv %d, paused %d, zoom %d", raw_recording_state, lv, LV_PAUSED, lv_dispsize);
         gui_uilock(UILOCK_EVERYTHING);
         take_semaphore(settings_sem, 0);
         realloc_buffers();
         realloc = 0;
         give_semaphore(settings_sem);
         gui_uilock(UILOCK_NONE);
+        rec_log("realloc: done, UI unlocked");
     }
 
     /* update settings when changing video modes (outside menu) */
@@ -5246,7 +5257,9 @@ cleanup:
         }
         mlv_rec_call_cbr(MLV_REC_EVENT_STOPPED, NULL);
         rec_log("teardown: STOPPED callbacks done");
-        rec_trace = 0;      /* the next take reads the switch again */
+        /* the trace stays on past the take: the buffers are taken back from
+         * Canon afterwards (raw_rec_polling_cbr), and that belongs to this
+         * take. The next take reads the switch again. */
     }
 }
 

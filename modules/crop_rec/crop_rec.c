@@ -5493,9 +5493,20 @@ int check_if_settings_changed()
     return 0;
 }
 
+/* a step of crop_rec's, in mlv_lite's recording trace (when that is on) */
+static void crop_trace(const char * what)
+{
+    char msg[96];
+    snprintf(msg, sizeof(msg), "crop_rec: %s (zoom %d, lv %d, paused %d, gui %d)",
+             what, lv_dispsize, lv, LV_PAUSED, gui_state);
+    raw_rec_trace(msg);
+}
+
 /* when closing ML menu, check whether we need to refresh the LiveView */
 static unsigned int crop_rec_polling_cbr(unsigned int unused)
 {
+    /* the first pass after a take, so the trace shows what follows it */
+    static int after_take = 0;
     /* also check at startup */
     static int lv_dirty = 1;
 
@@ -5512,6 +5523,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
      * a take stopped. Wait until mlv_lite is idle and LiveView is back. */
     if (!lv || LV_PAUSED || menu_shown || RECORDING_RAW || raw_rec_is_busy())
     {
+        if (RECORDING_RAW || raw_rec_is_busy()) after_take = 1;
         /* outside LV: no need to do anything */
         /* don't change while browsing the menu, but shortly after closing it */
         /* don't change while recording raw, but after recording stops
@@ -5519,6 +5531,11 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         return CBR_RET_CONTINUE;
     }
     
+    if (after_take)
+    {
+        crop_trace(lv_dirty ? "first pass after the take, LiveView dirty" : "first pass after the take");
+    }
+
     /* check if any of our settings are changed */
     /* for 650D / 700D / EOSM/M2 / 100D */
     if (check_if_settings_changed())
@@ -5554,8 +5571,10 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
                 }
                 else
                 {
+                    crop_trace("LiveView refresh: zoom bounce");
                     set_zoom(lv_dispsize == 1 ? 5 : 1);
                     set_zoom(old_zoom);
+                    crop_trace("LiveView refresh: done");
                 }
 
                 gui_uilock(UILOCK_NONE);
@@ -5599,6 +5618,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
             // of setting LV zoom to x5 zoom directly after we enter LV, this delay helps to avoid this issue
             if (lv_dispsize == 1)
             {
+                if (after_take) crop_trace("x1 after the take: 1.1 s UI lock");
                 gui_uilock(UILOCK_EVERYTHING);
                 msleep(1100);
                 gui_uilock(UILOCK_NONE);
@@ -5646,6 +5666,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         {
             if (Preview_Control && !Preview_Control_Basic) // presets with basic preview don't need it
             {
+                if (after_take) crop_trace("forcing preview registers");
                 CheckPreviewRegsValuesAndForce();
             }
         }
@@ -5668,6 +5689,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
             {
                 if (!canon_gui_front_buffer_disabled() && lv_disp_mode == 0)
                 {
+                    if (after_take) crop_trace("disabling Canon's GUI front buffer");
                     get_yuv422_vram();
                     canon_gui_disable_front_buffer();
                     clrscr();
@@ -5690,6 +5712,12 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
             {
                 pic_quality_warning = 1;
             }
+        }
+
+        if (after_take)
+        {
+            crop_trace("first pass after the take: done");
+            after_take = 0;
         }
 
         if (!menu_shown)
