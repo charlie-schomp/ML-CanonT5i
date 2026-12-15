@@ -76,6 +76,7 @@
 #include "ml-cbr.h"
 #include "../../silent/lossless.h"
 #include "ml-cbr.h"
+#include "../../crop_rec/crop_rec.h"
 
 THREAD_ROLE(RawRecTask);            /* our raw recording task */
 THREAD_ROLE(ShootTask);             /* polling CBR */
@@ -360,6 +361,14 @@ static int raw_digital_gain_ok()
         {
             return 0;
         }
+    }
+
+    /* crop_rec lowers the bit depth itself with negative analog gain (and its
+     * presets set the white level to match); adding our digital gain on top
+     * divided the signal twice and left the footage several stops too dark */
+    if (analog_gain_is_acive() || crop_rec_is_enabled())
+    {
+        return 0;
     }
 
     /* no known contraindications */
@@ -1838,6 +1847,13 @@ static MENU_UPDATE_FUNC(output_format_update)
     if (lossless_6d2 && OUTPUT_COMPRESSION)
     {
         MENU_SET_WARNING(MENU_WARN_ADVICE, "Native %d-bit, Canon's encoder. LiveView turns green while recording.", BPP);
+    }
+    else if (OUTPUT_COMPRESSION && (analog_gain_is_acive() || crop_rec_is_enabled()))
+    {
+        /* a crop_rec preset is active: the bit depth comes from its own menu */
+        int a = analog_gain_is_acive();
+        MENU_SET_VALUE("%d-bit lossless", a == 1 ? 12 : a == 2 ? 11 : a == 3 ? 10 : 14);
+        MENU_SET_WARNING(MENU_WARN_INFO, "Crop preset active: bit depth is set in Movie > Crop mood > Bit-depth.");
     }
     else if (output_format > OUTPUT_14BIT_LOSSLESS)
     {
