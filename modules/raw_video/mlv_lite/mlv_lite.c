@@ -4344,6 +4344,19 @@ void init_vsync_vars()
     skipped_frames = 0;
 }
 
+/* TEST: some takes on the 700D end cleanly in the trace and the camera dies
+ * a few seconds later. Log twice a second for 20 s after a take, so the
+ * last line says when it died and what LiveView looked like then. */
+static void rec_heartbeat_task()
+{
+    for (int i = 1; i <= 40 && RAW_IS_IDLE; i++)
+    {
+        msleep(500);
+        rec_log("alive %d.%d s: lv %d, zoom %d, paused %d, gui %d, menu %d",
+                i / 2, (i % 2) * 5, lv, lv_dispsize, LV_PAUSED, gui_state, gui_menu_shown());
+    }
+}
+
 static REQUIRES(RawRecTask) EXCLUDES(settings_sem)
 void raw_video_rec_task(uint32_t card_index)
 {
@@ -5238,6 +5251,7 @@ cleanup:
             rec_log("take end: largest frame %d%% of uncompressed, room for %d%%", peak_compression_ratio,
                     (max_frame_size - 4096) / (frame_size_uncompressed / 100));
         rec_log("========== TAKE END (state back to IDLE)");
+        if (rec_trace) task_create("rec_heartbeat", 0x1c, 0x800, rec_heartbeat_task, 0);
 
         if (file_wav)
         {

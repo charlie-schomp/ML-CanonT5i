@@ -5507,6 +5507,11 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
 {
     /* the first pass after a take, so the trace shows what follows it */
     static int after_take = 0;
+    /* TEST: after a take, leave the preview registers and Canon's GUI
+     * front buffer alone until the zoom changes or the menu opens; the 700D
+     * died a few seconds after some takes, with those as the only crop_rec
+     * steps after it. 0 = not holding, else the zoom the take ended in. */
+    static int hold_zoom = 0;
     /* also check at startup */
     static int lv_dirty = 1;
 
@@ -5514,6 +5519,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
     if (lv && menu_shown)
     {
         lv_dirty = 1;
+        hold_zoom = 0;
     }
     
     /* mlv_lite clears RECORDING_RAW before its flush, then pauses LiveView
@@ -5534,6 +5540,12 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
     if (after_take)
     {
         crop_trace(lv_dirty ? "first pass after the take, LiveView dirty" : "first pass after the take");
+        hold_zoom = lv_dispsize;
+    }
+    if (hold_zoom && lv_dispsize != hold_zoom)
+    {
+        crop_trace("zoom changed, hold after the take ends");
+        hold_zoom = 0;
     }
 
     /* check if any of our settings are changed */
@@ -5664,7 +5676,11 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         /* while idle, check our preview resgisters, force the new values if not set yet */
         if (!lv_dirty && !crop_rec_needs_lv_refresh() && CROP_PRESET_MENU && !RECORDING && lv_dispsize == 5 && PathDriveMode->zoom == 5)
         {
-            if (Preview_Control && !Preview_Control_Basic) // presets with basic preview don't need it
+            if (hold_zoom)
+            {
+                if (after_take) crop_trace("holding: preview registers left alone");
+            }
+            else if (Preview_Control && !Preview_Control_Basic) // presets with basic preview don't need it
             {
                 if (after_take) crop_trace("forcing preview registers");
                 CheckPreviewRegsValuesAndForce();
@@ -5683,7 +5699,7 @@ static unsigned int crop_rec_polling_cbr(unsigned int unused)
         }
 
         /* disable Canon overlays in x5 mode for cleaner preview */
-        if (patch_active && CROP_PRESET_MENU && !RECORDING)
+        if (patch_active && CROP_PRESET_MENU && !RECORDING && !hold_zoom)
         {
             if (PathDriveMode->zoom == 5)
             {
