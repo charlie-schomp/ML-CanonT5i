@@ -4347,14 +4347,18 @@ void init_vsync_vars()
 /* TEST: some takes on the 700D end cleanly in the trace and the camera dies
  * a few seconds later. Log twice a second for 20 s after a take, so the
  * last line says when it died and what LiveView looked like then. */
+static volatile int rec_heartbeat_on = 0;
 static void rec_heartbeat_task()
 {
-    for (int i = 1; i <= 40 && RAW_IS_IDLE; i++)
+    rec_heartbeat_on = 1;
+    for (int i = 1; i <= 90 && RAW_IS_IDLE; i++)
     {
-        msleep(500);
-        rec_log("alive %d.%d s: lv %d, zoom %d, paused %d, gui %d, menu %d",
-                i / 2, (i % 2) * 5, lv, lv_dispsize, LV_PAUSED, gui_state, gui_menu_shown());
+        msleep(1000);
+        rec_log("alive %d s: lv %d, zoom %d, paused %d, gui %d, menu %d, uilock %x, disp_mode %d, display %d, movie %d",
+                i, lv, lv_dispsize, LV_PAUSED, gui_state, gui_menu_shown(), icu_uilock, lv_disp_mode,
+                display_is_on(), is_movie_mode());
     }
+    rec_heartbeat_on = 0;
 }
 
 static REQUIRES(RawRecTask) EXCLUDES(settings_sem)
@@ -5723,6 +5727,12 @@ unsigned int raw_rec_keypress_cbr_raw(unsigned int raw_event)
             printf("Pass event %d %s\n", event->param, IS_FAKE(event) ? "(fake)" : "");
             return 1;
         }
+    }
+
+    /* TEST: does the camera still see buttons while the screen is black? */
+    if (rec_heartbeat_on)
+    {
+        rec_log("button event %d%s", event->param, IS_FAKE(event) ? " (fake)" : "");
     }
 
     int key = module_translate_key(event->param, MODULE_KEY_PORTABLE);
